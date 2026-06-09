@@ -10,7 +10,11 @@ uniform sampler2D grassTex;
 uniform sampler2D rockTex;
 uniform sampler2D snowTex;
 
-// Spotlight
+// Lights
+uniform vec3 ambientColor;
+uniform float ambientStrength;
+uniform vec3 lightDir;
+uniform vec3 lightColor;
 uniform vec3 spotPos;
 uniform vec3 spotDir;
 uniform vec3 spotColor;
@@ -30,6 +34,14 @@ void main() {
     else
         color = snow;
 
+    // Ambient
+    vec3 ambient = ambientStrength * ambientColor;
+
+    // Directional light
+    vec3 norm = vec3(0.0, 1.0, 0.0);
+    float diff = max(dot(norm, -normalize(lightDir)), 0.0);
+    vec3 directional = diff * lightColor * 0.5;
+
     // Spotlight
     vec3 toFragment = normalize(vFragPos - spotPos);
     float theta = dot(toFragment, normalize(spotDir));
@@ -37,7 +49,8 @@ void main() {
     float intensity = clamp((theta - spotOuterCutoff) / epsilon, 0.0, 1.0);
     float spotDist = length(vFragPos - spotPos);
     float attenuation = 1.0 / (1.0 + 0.05 * spotDist + 0.01 * spotDist * spotDist);
-    vec3 spot = intensity * attenuation * spotColor;
+    vec3 spot = intensity * attenuation * spotColor * 0.5;
 
-    FragColor = vec4(color.rgb * 0.15 + spot * 0.5, 1.0);
+    vec3 result = (ambient + directional + spot) * color.rgb;
+    FragColor = vec4(result, 1.0);
 }

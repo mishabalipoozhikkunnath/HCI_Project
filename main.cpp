@@ -7,7 +7,9 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <iostream>
 #include <string>
+#include <cstdlib> //to create rand() function
 #include <atomic>
+#include "RasterThread.h"
 #include "Camera.h"
 #include "Shader.h"
 #include "Terrain.h"
@@ -26,6 +28,23 @@ float lastX = 640.0f, lastY = 360.0f;
 bool firstMouse = true;
 bool mouseCaptured = true;
 int screenWidth = 1280, screenHeight = 720;
+bool vsyncEnabled = true;
+bool msaaEnabled = true;
+int windowedX = 100, windowedY = 100;
+int windowedW = 1280, windowedH = 720;
+bool isFullscreen = false;
+int playerHealth = 10;
+int playerScore = 0;
+float damageTimer = 0.0f;
+float redFlashTimer = 0.0f;
+bool gameOver = false;
+bool ghostAlive = true;
+float ghostRespawnTimer = 0.0f;
+glm::vec3 ghostPosition(0.0f, 0.0f, 15.0f);
+float ghostAngle = 0.0f;
+float ghostWanderTimer = 0.0f;
+glm::vec3 ghostDirection(1.0f, 0.0f, 0.0f);
+float ghostDamageTimer = 0.0f;
 
 void mouseCallback(GLFWwindow* window, double xpos, double ypos) {
     if (!mouseCaptured) return;
@@ -59,8 +78,24 @@ void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods
     }
     if (key == GLFW_KEY_F12 && action == GLFW_PRESS)
         takeScreenshot = true;
+    if (key == GLFW_KEY_F10 && action == GLFW_PRESS) {
+    isFullscreen = !isFullscreen;
+    if (isFullscreen) {
+        glfwGetWindowPos(window, &windowedX, &windowedY);
+        glfwGetWindowSize(window, &windowedW, &windowedH);
+        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+        const GLFWvidmode* mode = glfwGetVideoMode(monitor);
+        glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+    } else {
+        glfwSetWindowMonitor(window, nullptr, windowedX, windowedY, windowedW, windowedH, 0);
+    }
 }
-
+}
+void scrollCallback(GLFWwindow* window, double xoffset, double yoffset) {
+    camera.fov -= (float)yoffset * 2.0f;
+    if (camera.fov < 10.0f) camera.fov = 10.0f;
+    if (camera.fov > 90.0f) camera.fov = 90.0f;
+}
 int main() {
     if (!glfwInit()) {
         std::cerr << "Failed to init GLFW" << std::endl;
@@ -85,6 +120,7 @@ int main() {
     glfwSetKeyCallback(window, keyCallback);
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
     glfwSetFramebufferSizeCallback(window, framebufferSizeCallback);
+    glfwSetScrollCallback(window, scrollCallback);
 
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
         std::cerr << "Failed to init GLAD" << std::endl;
@@ -92,6 +128,15 @@ int main() {
     }
 
     glEnable(GL_DEPTH_TEST);
+    // GL Debug output
+    //glEnable(GL_DEBUG_OUTPUT);
+    //glDebugMessageCallback([](GLenum source, GLenum type, GLuint id,
+    //    GLenum severity, GLsizei length, const GLchar* message,
+    //    const void* userParam) {
+    //    if (severity != GL_DEBUG_SEVERITY_NOTIFICATION)
+    //    std::cerr << "GL DEBUG: " << message << std::endl;
+    //}, nullptr);
+
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -113,6 +158,8 @@ int main() {
     Model characterModel("../resources/models/characters/characterMedium.fbx");
 
     ScreenshotThread screenshotThread;
+    RasterThread rasterThread;
+    int rasterFrameCounter = 0;
     int screenshotCount = 0;
     float screenshotNotifyTimer = 0.0f;
     std::string lastScreenshotPath;
@@ -195,6 +242,52 @@ int main() {
         bool d = glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS;
         camera.processKeyboard(w, s, a, d, delta);
         camera.position.y = terrain.getHeightAt(camera.position.x, camera.position.z) + 2.0f;
+        //set_boundry (collission) Player boundary collision - keep player on terrain
+        float terrainSize = 128.0f;
+        if (camera.position.x < -terrainSize) camera.position.x = -terrainSize;
+        if (camera.position.x >  terrainSize) camera.position.x =  terrainSize;
+        if (camera.position.z < -terrainSize) camera.position.z = -terrainSize;
+        if (camera.position.z >  terrainSize) camera.position.z =  terrainSize;
+        // Damage system - lose health if zombie is close for 2 seconds
+        if (!gameOver) {
+            bool enemyClose = false;
+            if (ghostAlive) {
+                glm::vec3 toGhost = glm::normalize(ghostPosition - camera.position);
+                float ghostDot = glm::dot(toGhost, camera.front);
+                float ghostDist = glm::length(ghostPosition - camera.position);
+                if (ghostDot > 0.85f && ghostDist < 60.0f) {
+                    ghostAlive = false;
+                    ghostRespawnTimer = 5.0f;
+                    playerScore += 5;
+                    audio.updateSource(dyingSrc, ghostPosition);
+                    audio.playSource(dyingSrc);
+                }
+            }
+            for (auto& enemy : enemies) {
+                if (!enemy.alive) continue;
+                float dist = glm::length(enemy.position - camera.position);
+                if (dist < 8.0f) {
+                    enemyClose = true;
+                    break;
+                }
+            }
+            if (enemyClose) {
+                damageTimer += delta;
+                if (damageTimer >= 2.0f) {
+                    damageTimer = 0.0f;
+                    playerHealth--;
+                    redFlashTimer = 0.5f;
+                    if (playerHealth <= 0) {
+                        playerHealth = 0;
+                        gameOver = true;
+                    }
+                }
+            } else {
+                damageTimer = 0.0f;
+            }
+            if (redFlashTimer > 0.0f)
+                redFlashTimer -= delta;
+        }
 
         // Update audio
         audio.updateListener(camera.position, camera.front, camera.up);
@@ -203,12 +296,49 @@ int main() {
 
         glClearColor(0.05f, 0.05f, 0.1f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        // Feed frame to raster thread every 10 frames
+        rasterFrameCounter++;
+        if (rasterFrameCounter % 10 == 0) {
+            std::vector<uint8_t> small(rasterThread.width * rasterThread.height * 3);
+            glReadPixels(0, 0, rasterThread.width, rasterThread.height,
+                        GL_RGB, GL_UNSIGNED_BYTE, small.data());
+            rasterThread.pushFrame(small);
+        }
+        rasterThread.uploadToGPU();
 
         // Shoot
-        if (shoot) {
+        if (shoot && !gameOver) {
             shoot = false;
             audio.updateSource(gunshotSrc, camera.position);
             audio.playSource(gunshotSrc);
+
+            // Check if any enemy is in crosshair
+            for (auto& enemy : enemies) {
+                if (!enemy.alive) continue;
+                glm::vec3 toEnemy = glm::normalize(enemy.position - camera.position);
+                float dot = glm::dot(toEnemy, camera.front);
+                float dist = glm::length(enemy.position - camera.position);
+                if (dot > 0.85f && dist < 60.0f) {
+                    enemy.alive = false;
+                    audio.updateSource(dyingSrc, enemy.position);
+                    audio.playSource(dyingSrc);
+                    playerScore += enemy.level;
+
+                // Spawn 1 stronger enemy at random position
+                    float randX = (float)(rand() % 200) - 100.0f;
+                    float randZ = (float)(rand() % 200) - 100.0f;
+                    glm::vec3 spawnPos = glm::vec3(randX, 0.0f, randZ);
+                    float newSpeed = enemy.speed + 0.5f;
+                    int newLevel = enemy.level + 1;
+                    enemies.push_back(Enemy(spawnPos, newSpeed, newLevel));
+
+                    // Add audio source for new enemy
+                    ALuint src1 = audio.createSource(enemyBuf, true, 0.6f);
+                    enemySources.push_back(src1);
+                    audio.playSource(src1);
+                    break;
+                }
+            }
         }
 
         // Moving directional light
@@ -223,7 +353,7 @@ int main() {
         float spotOuterCutoff     = cos(glm::radians(27.0f));
 
         glm::mat4 view       = camera.getViewMatrix();
-        glm::mat4 projection = glm::perspective(glm::radians(45.0f),
+        glm::mat4 projection = glm::perspective(glm::radians(camera.fov),
                                 static_cast<float>(screenWidth) / static_cast<float>(screenHeight),
                                 0.1f, 1000.0f);
 
@@ -237,6 +367,10 @@ int main() {
         shader.setVec3("spotColor", spotColor);
         shader.setFloat("spotCutoff", spotCutoff);
         shader.setFloat("spotOuterCutoff", spotOuterCutoff);
+        shader.setVec3("ambientColor", glm::vec3(1.0f, 1.0f, 1.0f));
+        shader.setFloat("ambientStrength", 0.3f);
+        shader.setVec3("lightDir", lightDir);
+        shader.setVec3("lightColor", lightColor);
         grassTex.bind(0);
         rockTex.bind(1);
         snowTex.bind(2);
@@ -258,6 +392,7 @@ int main() {
         modelShader.setFloat("spotOuterCutoff", spotOuterCutoff);
 
         // Draw rocks
+        modelShader.setFloat("alpha", 1.0f);
         modelShader.setVec3("objectColor", glm::vec3(0.6f, 0.55f, 0.5f));
         for (auto& pos : rockPositions) {
             pos.y = terrain.getHeightAt(pos.x, pos.z);
@@ -283,11 +418,79 @@ int main() {
             }
         }
 
-        // Update and draw enemies
+// Ghost movement
+        if (!gameOver && ghostAlive) {
+            ghostWanderTimer += delta;
+            if (ghostWanderTimer > 3.0f) {
+                ghostWanderTimer = 0.0f;
+                float randAngle = (float)(rand() % 360);
+                ghostDirection = glm::vec3(sin(glm::radians(randAngle)), 0.0f, cos(glm::radians(randAngle)));
+            }
+            ghostPosition.x += ghostDirection.x * 3.0f * delta;
+            ghostPosition.z += ghostDirection.z * 3.0f * delta;
+            if (ghostPosition.x < -128.0f) ghostDirection.x = 1.0f;
+            if (ghostPosition.x >  128.0f) ghostDirection.x = -1.0f;
+            if (ghostPosition.z < -128.0f) ghostDirection.z = 1.0f;
+            if (ghostPosition.z >  128.0f) ghostDirection.z = -1.0f;
+            ghostPosition.y = terrain.getHeightAt(ghostPosition.x, ghostPosition.z);
+            ghostAngle += delta * 50.0f;
+            float ghostDist = glm::length(ghostPosition - camera.position);
+            if (ghostDist < 5.0f) {
+                ghostDamageTimer += delta;
+                if (ghostDamageTimer >= 1.0f) {
+                    ghostDamageTimer = 0.0f;
+                    playerHealth--;
+                    redFlashTimer = 0.5f;
+                    if (playerHealth <= 0) {
+                        playerHealth = 0;
+                        gameOver = true;
+                    }
+                }
+            } else {
+                ghostDamageTimer = 0.0f;
+            }
+        }
+
+        // Ghost respawn
+        if (!ghostAlive) {
+            ghostRespawnTimer -= delta;
+            if (ghostRespawnTimer <= 0.0f) {
+                ghostAlive = true;
+                ghostPosition = glm::vec3(
+                    (float)(rand() % 200) - 100.0f,
+                    0.0f,
+                    (float)(rand() % 200) - 100.0f
+                );
+            }
+        }
+
+        // Draw transparent ghost
+        if (ghostAlive) {
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glDepthMask(GL_FALSE);
+            modelShader.setFloat("alpha", 0.4f);
+            modelShader.setVec3("objectColor", glm::vec3(0.3f, 0.6f, 1.0f));
+            glm::mat4 ghostMat = glm::mat4(1.0f);
+            ghostMat = glm::translate(ghostMat, ghostPosition);
+            ghostMat = glm::rotate(ghostMat, glm::radians(ghostAngle), glm::vec3(0.0f, 1.0f, 0.0f));
+            ghostMat = glm::rotate(ghostMat, glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+            ghostMat = glm::scale(ghostMat, glm::vec3(0.65f));
+            modelShader.setMat4("model", ghostMat);
+            characterModel.draw();
+            glDepthMask(GL_TRUE);
+            glDisable(GL_BLEND);
+            modelShader.setFloat("alpha", 1.0f);
+        }
+
+        // Draw enemies
         modelShader.setVec3("objectColor", glm::vec3(0.8f, 0.3f, 0.3f));
         for (auto& enemy : enemies) {
-            float h = terrain.getHeightAt(enemy.position.x, enemy.position.z);
-            enemy.update(camera.position, delta, h);
+            if (!enemy.alive) continue;
+            if (!gameOver) {
+                float h = terrain.getHeightAt(enemy.position.x, enemy.position.z);
+                enemy.update(camera.position, delta, h);
+            }
             modelShader.setMat4("model", enemy.getModelMatrix());
             characterModel.draw();
         }
@@ -316,7 +519,28 @@ int main() {
         ImGui::Text("FPS: %.1f", fps);
         ImGui::Text("Camera: (%.1f, %.1f, %.1f)", camera.position.x, camera.position.y, camera.position.z);
         ImGui::Text("Direction: (%.2f, %.2f, %.2f)", camera.front.x, camera.front.y, camera.front.z);
-        ImGui::Text("Enemies: %d", (int)enemies.size());
+        int alive = 0;
+        for (auto& e : enemies) if (e.alive) alive++;
+        ImGui::Text("Enemies alive: %d / %d", alive, (int)enemies.size());
+        ImGui::Text("Health: %d / 10", playerHealth);
+        ImGui::Text("Score: %d", playerScore);
+        if (ImGui::Checkbox("VSync", &vsyncEnabled))
+            glfwSwapInterval(vsyncEnabled ? 1 : 0);
+        if (ImGui::Checkbox("MSAA", &msaaEnabled)) {
+            if (msaaEnabled) glEnable(GL_MULTISAMPLE);
+            else glDisable(GL_MULTISAMPLE);
+        }
+        // Crosshair
+        ImVec2 center(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y * 0.5f);
+        ImGui::GetForegroundDrawList()->AddLine(ImVec2(center.x - 10, center.y), ImVec2(center.x + 10, center.y), IM_COL32(255, 255, 255, 255), 2.0f);
+        ImGui::GetForegroundDrawList()->AddLine(ImVec2(center.x, center.y - 10), ImVec2(center.x, center.y + 10), IM_COL32(255, 255, 255, 255), 2.0f);
+        ImGui::End();
+                // Picture-in-picture raster output
+        ImGui::SetNextWindowPos(ImVec2(10, ImGui::GetIO().DisplaySize.y - 140), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(170, 130), ImGuiCond_Always);
+        ImGui::Begin("Raster", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+        ImGui::Text("Grayscale filter");
+        ImGui::Image((ImTextureID)(intptr_t)rasterThread.textureID, ImVec2(160, 90));
         ImGui::End();
 
         if (screenshotNotifyTimer > 0.0f) {
@@ -331,14 +555,44 @@ int main() {
             ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.4f, alpha), "Screenshot saved: %s", lastScreenshotPath.c_str());
             ImGui::End();
         }
+        // Red flash overlay when taking damage
+        if (redFlashTimer > 0.0f) {
+            float alpha = redFlashTimer * 1.5f;
+            if (alpha > 0.6f) alpha = 0.6f;
+            ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
+            ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize, ImGuiCond_Always);
+            ImGui::SetNextWindowBgAlpha(alpha);
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(1.0f, 0.0f, 0.0f, alpha));
+            ImGui::Begin("##redflash", nullptr,
+                ImGuiWindowFlags_NoDecoration |
+                ImGuiWindowFlags_NoInputs |
+                ImGuiWindowFlags_NoMove |
+                ImGuiWindowFlags_NoNav |
+                ImGuiWindowFlags_NoBringToFrontOnFocus);
+            ImGui::End();
+            ImGui::PopStyleColor();
+        }
 
+        // Game over screen
+        if (gameOver) {
+            ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x * 0.5f - 150, ImGui::GetIO().DisplaySize.y * 0.5f - 50), ImGuiCond_Always);
+            ImGui::SetNextWindowSize(ImVec2(300, 100), ImGuiCond_Always);
+            ImGui::Begin("##gameover", nullptr,
+                ImGuiWindowFlags_NoDecoration |
+                ImGuiWindowFlags_NoInputs |
+                ImGuiWindowFlags_NoMove);
+            ImGui::SetWindowFontScale(2.0f);
+            ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "  GAME OVER!");
+            ImGui::SetWindowFontScale(1.0f);
+            ImGui::Text("  Score: %d", playerScore);
+            ImGui::End();
+        }
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
-
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();

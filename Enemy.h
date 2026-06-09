@@ -7,10 +7,13 @@ public:
     glm::vec3 position;
     float speed;
     float angle; // facing direction
+    bool alive = true;
 
-    Enemy(glm::vec3 startPos, float speed = 3.0f) {
+    int level = 1;
+    Enemy(glm::vec3 startPos, float speed = 2.0f, int level = 1) {
         position = startPos;
         this->speed = speed;
+        this->level = level;
         angle = 0.0f;
     }
 
@@ -20,7 +23,7 @@ public:
         dir.y = 0.0f;
 
         float dist = glm::length(dir);
-        if (dist > 1.5f) { // stop when close enough
+        if (dist > 8.0f) { // stop when close enough
             dir = glm::normalize(dir);
             position.x += dir.x * speed * delta;
             position.z += dir.z * speed * delta;

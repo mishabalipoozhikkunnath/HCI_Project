@@ -1,0 +1,1 @@
+-IC:/HCI_Project/glad/include -IC:/HCI_Project/imgui -IC:/HCI_Project/imgui/backends -I"C:/vcpkg/installed/x64-mingw-dynamic/include" -isystem "C:/vcpkg/installed/x64-windows/include" -isystem "C:/vcpkg/installed/x64-windows/include/AL"

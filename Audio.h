@@ -1,6 +1,11 @@
 #pragma once
-#include <OpenAL/al.h>
-#include <OpenAL/alc.h>
+#ifdef __APPLE__
+    #include <OpenAL/al.h>
+    #include <OpenAL/alc.h>
+#else
+    #include <al.h>
+    #include <alc.h>
+#endif
 #include <iostream>
 #include <vector>
 #include <string>

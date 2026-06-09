@@ -1,0 +1,41 @@
+file(REMOVE_RECURSE
+  "CMakeFiles/HCI_Project.dir/Audio.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/Audio.cpp.obj.d"
+  "CMakeFiles/HCI_Project.dir/Enemy.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/Enemy.cpp.obj.d"
+  "CMakeFiles/HCI_Project.dir/Model.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/Model.cpp.obj.d"
+  "CMakeFiles/HCI_Project.dir/ScreenshotThread.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/ScreenshotThread.cpp.obj.d"
+  "CMakeFiles/HCI_Project.dir/Terrain.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/Terrain.cpp.obj.d"
+  "CMakeFiles/HCI_Project.dir/Texture.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/Texture.cpp.obj.d"
+  "CMakeFiles/HCI_Project.dir/glad/src/glad.c.obj"
+  "CMakeFiles/HCI_Project.dir/glad/src/glad.c.obj.d"
+  "CMakeFiles/HCI_Project.dir/imgui/backends/imgui_impl_glfw.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/imgui/backends/imgui_impl_glfw.cpp.obj.d"
+  "CMakeFiles/HCI_Project.dir/imgui/backends/imgui_impl_opengl3.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/imgui/backends/imgui_impl_opengl3.cpp.obj.d"
+  "CMakeFiles/HCI_Project.dir/imgui/imgui.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/imgui/imgui.cpp.obj.d"
+  "CMakeFiles/HCI_Project.dir/imgui/imgui_draw.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/imgui/imgui_draw.cpp.obj.d"
+  "CMakeFiles/HCI_Project.dir/imgui/imgui_tables.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/imgui/imgui_tables.cpp.obj.d"
+  "CMakeFiles/HCI_Project.dir/imgui/imgui_widgets.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/imgui/imgui_widgets.cpp.obj.d"
+  "CMakeFiles/HCI_Project.dir/main.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/main.cpp.obj.d"
+  "CMakeFiles/HCI_Project.dir/stb_image.cpp.obj"
+  "CMakeFiles/HCI_Project.dir/stb_image.cpp.obj.d"
+  "HCI_Project.exe"
+  "HCI_Project.exe.manifest"
+  "HCI_Project.pdb"
+  "libHCI_Project.dll.a"
+)
+
+# Per-language clean rules from dependency scanning.
+foreach(lang C CXX)
+  include(CMakeFiles/HCI_Project.dir/cmake_clean_${lang}.cmake OPTIONAL)
+endforeach()

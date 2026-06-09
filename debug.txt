@@ -1,0 +1,6 @@
+Starting...
+Loading shaders...
+Loaded: ../resources/models/nature/rock_largeA.obj (2 meshes)
+Loaded: ../resources/models/nature/tree_pineDefaultA.obj (2 meshes)
+Loaded: ../resources/models/characters/characterMedium.fbx (1 meshes)
+OpenAL initialized

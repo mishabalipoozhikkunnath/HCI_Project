@@ -17,12 +17,13 @@ uniform vec3 spotDir;
 uniform vec3 spotColor;
 uniform float spotCutoff;
 uniform float spotOuterCutoff;
+uniform float alpha;
 
 void main() {
     vec3 norm = normalize(vNormal);
 
     // Ambient
-    vec3 ambient = 0.05 * lightColor;
+    vec3 ambient = 0.15 * lightColor;
 
     // Directional (sun)
     float diff = max(dot(norm, normalize(-lightDir)), 0.0);
@@ -38,5 +39,5 @@ void main() {
     vec3 spot = intensity * attenuation * spotColor;
 
     vec3 result = (ambient + diffuse + spot) * objectColor;
-    FragColor = vec4(result, 1.0);
+    FragColor = vec4(result, alpha);
 }

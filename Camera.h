@@ -12,6 +12,7 @@ public:
     float pitch =   0.0f;
     float speed =   5.0f;
     float sensitivity = 0.1f;
+    float fov   = 45.0f; 
 
     Camera(glm::vec3 startPos) {
         position = startPos;

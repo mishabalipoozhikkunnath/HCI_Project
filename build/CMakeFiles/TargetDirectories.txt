@@ -1,0 +1,3 @@
+C:/HCI_Project/build/CMakeFiles/HCI_Project.dir
+C:/HCI_Project/build/CMakeFiles/edit_cache.dir
+C:/HCI_Project/build/CMakeFiles/rebuild_cache.dir
